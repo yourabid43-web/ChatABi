@@ -299,10 +299,16 @@ function App() {
     try {
       const uploadedFiles = await Promise.all(selectedFiles.map(fileToBase64))
 
+      const idToken = await auth.currentUser?.getIdToken()
+      if (!idToken) throw new Error('Please sign in again.')
+
       const response = await fetch('/api/chat', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({
           message: userMessage,
           history: oldMessages.slice(-20).map(msg => ({
@@ -361,10 +367,16 @@ function App() {
     setLoading(true)
 
     try {
+      const idToken = await auth.currentUser?.getIdToken()
+      if (!idToken) throw new Error('Please sign in again.')
+
       const response = await fetch('/api/chat', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({
           message: userMsg.text,
           history: previousMessages.slice(-20).map(msg => ({

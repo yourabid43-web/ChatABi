@@ -2,12 +2,27 @@ import express from 'express'
 import { GoogleGenAI } from '@google/genai'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { cert, getApps, initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
 
 const app = express()
 const PORT = process.env.PORT || 3001
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 app.use(express.json({ limit: '20mb' }))
+
+let adminAuth = null
+if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+  try {
+    const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+    const adminApp = getApps()[0] || initializeApp({
+      credential: cert(serviceAccount)
+    })
+    adminAuth = getAuth(adminApp)
+  } catch (error) {
+    console.error('Firebase Admin initialization failed:', error.message)
+  }
+}
 
 if (!process.env.GEMINI_API_KEY) {
   console.error('GEMINI_API_KEY not found!')
@@ -42,6 +57,25 @@ RESPONSE RULES:
 
 app.post('/api/chat', async (req, res) => {
   try {
+    if (!adminAuth) {
+      return res.status(503).json({ error: 'Authentication is not configured.' })
+    }
+
+    const authHeader = req.headers.authorization || ''
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7)
+      : ''
+
+    if (!token) {
+      return res.status(401).json({ error: 'Please sign in to continue.' })
+    }
+
+    try {
+      await adminAuth.verifyIdToken(token)
+    } catch {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' })
+    }
+
     const {
       message,
       history = [],
