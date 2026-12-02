@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
-import { auth, googleProvider } from './firebase'
+import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
+import { auth, googleProvider, db } from './firebase'
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -10,6 +11,7 @@ import {
 function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
+  const [syncReady, setSyncReady] = useState(false)
   const [chats, setChats] = useState([])
 
   const [activeId, setActiveId] = useState(null)
@@ -26,38 +28,113 @@ function App() {
   const photoRef = useRef(null)
   const cameraRef = useRef(null)
   const fileRef = useRef(null)
+  const abortControllerRef = useRef(null)
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+    let active = true
+    let loadVersion = 0
+
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
+      const version = ++loadVersion
+      if (!active) return
+
       setUser(currentUser)
+      setSyncReady(false)
 
       if (currentUser) {
+        let localChats
+
         try {
           const saved = localStorage.getItem(
             `chatabi_chats_${currentUser.uid}`
           )
-          setChats(saved ? JSON.parse(saved) : [])
+          localChats = saved ? JSON.parse(saved) : []
+          if (!Array.isArray(localChats)) localChats = []
         } catch {
-          setChats([])
+          localChats = []
+        }
+
+        if (!active || version !== loadVersion) return
+        setChats(localChats)
+
+        try {
+          const snapshot = await getDocs(
+            collection(db, 'users', currentUser.uid, 'chats')
+          )
+
+          if (!active || version !== loadVersion) return
+
+          const remoteChats = snapshot.docs.map(item => {
+            const chatData = item.data()
+            delete chatData.updatedAt
+            return {
+              ...chatData,
+              id: Number(item.id) || item.id
+            }
+          })
+
+          const mergedMap = new Map()
+
+          remoteChats.forEach(chat => {
+            mergedMap.set(String(chat.id), chat)
+          })
+
+          localChats.forEach(chat => {
+            mergedMap.set(String(chat.id), chat)
+          })
+
+          setChats([...mergedMap.values()])
+        } catch (error) {
+          console.error('Cloud history load failed:', error)
+          setChats(localChats)
         }
       } else {
         setChats([])
       }
 
-      setAuthLoading(false)
+      if (active && version === loadVersion) {
+        setSyncReady(true)
+        setAuthLoading(false)
+      }
     })
 
-    return unsubscribe
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
-    if (user && !authLoading) {
+    if (user && !authLoading && syncReady) {
       localStorage.setItem(
         `chatabi_chats_${user.uid}`,
         JSON.stringify(chats)
       )
     }
-  }, [chats, user, authLoading])
+  }, [chats, user, authLoading, syncReady])
+
+  useEffect(() => {
+    if (!user || authLoading || !syncReady) return
+
+    async function saveChatsToCloud() {
+      try {
+        await Promise.all(chats.map(chat =>
+          setDoc(
+            doc(db, 'users', user.uid, 'chats', String(chat.id)),
+            {
+              title: chat.title || 'New Chat',
+              messages: chat.messages || [],
+              updatedAt: serverTimestamp()
+            }
+          )
+        ))
+      } catch (error) {
+        console.error('Cloud history save failed:', error)
+      }
+    }
+
+    saveChatsToCloud()
+  }, [chats, user, authLoading, syncReady])
 
   async function loginWithGoogle() {
     try {
@@ -78,6 +155,15 @@ function App() {
 
   const activeChat = chats.find(c => c.id === activeId)
   const messages = activeChat?.messages || []
+
+  async function copyMessage(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+      alert('Message copied!')
+    } catch {
+      alert('Copy failed. Please try again.')
+    }
+  }
 
   function speakReply(text) {
     if (!('speechSynthesis' in window)) return
@@ -163,6 +249,10 @@ function App() {
     })
   }
 
+  function stopGeneration() {
+    abortControllerRef.current?.abort()
+  }
+
   async function sendMessage() {
     if ((!message.trim() && !attachments.length) || loading) return
 
@@ -173,12 +263,14 @@ function App() {
     setAttachments([])
     setPlusOpen(false)
     stopSpeaking()
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     setLoading(true)
 
     let id = activeId
 
     if (!id) {
-      id = Date.now()
+      id = crypto.randomUUID()
       setActiveId(id)
       setChats(prev => [
         ...prev,
@@ -209,9 +301,14 @@ function App() {
 
       const response = await fetch('/api/chat', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: userMessage,
+          history: oldMessages.slice(-20).map(msg => ({
+            role: msg.role === 'ai' ? 'model' : 'user',
+            text: msg.text
+          })),
           attachments: uploadedFiles,
           thinkHarder,
           webSearch
@@ -227,11 +324,75 @@ function App() {
       speakReply(reply)
 
     } catch (error) {
+      if (error.name === 'AbortError') return
       updateMessages(id, [
         ...updated,
         { role: 'ai', text: 'Error: ' + error.message }
       ])
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
+      setLoading(false)
+    }
+  }
+
+  async function regenerateResponse() {
+    if (loading || !activeId || messages.length === 0) return
+
+    const userIndex = messages.map(msg => msg.role).lastIndexOf('user')
+
+    if (userIndex === -1 || messages[messages.length - 1].role !== 'ai') return
+
+    const userMsg = messages[userIndex]
+
+    if (userMsg.files?.length > 0) {
+      alert('This message contains files. Please send the files again to regenerate.')
+      return
+    }
+
+    const previousMessages = messages.slice(0, userIndex)
+    const updated = messages.slice(0, userIndex + 1)
+    const chatId = activeId
+
+    stopSpeaking()
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    setLoading(true)
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: userMsg.text,
+          history: previousMessages.slice(-20).map(msg => ({
+            role: msg.role === 'ai' ? 'model' : 'user',
+            text: msg.text
+          })),
+          attachments: [],
+          thinkHarder,
+          webSearch
+        })
+      })
+
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'AI Error')
+
+      const reply = data.reply || 'No response generated.'
+      updateMessages(chatId, [...updated, { role: 'ai', text: reply }])
+      speakReply(reply)
+    } catch (error) {
+      if (error.name === 'AbortError') return
+      updateMessages(chatId, [
+        ...updated,
+        { role: 'ai', text: 'Error: ' + error.message }
+      ])
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       setLoading(false)
     }
   }
@@ -246,10 +407,20 @@ function App() {
     )
   }
 
-  function deleteChat(id) {
+  async function deleteChat(id) {
     if (!confirm('Delete this chat?')) return
+
     setChats(prev => prev.filter(c => c.id !== id))
     if (activeId === id) setActiveId(null)
+
+    try {
+      await deleteDoc(
+        doc(db, 'users', user.uid, 'chats', String(id))
+      )
+    } catch (error) {
+      console.error('Cloud chat delete failed:', error)
+      alert('Cloud delete failed. Please check your internet connection.')
+    }
   }
 
   if (authLoading) {
@@ -307,7 +478,7 @@ function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="side-top">
-          <h2>ChatABi</h2>
+          <h2 className="brand"><img src="/chatabi-logo.png" alt="ChatABi logo" /> ChatABi</h2>
           <button className="new-chat" onClick={newChat}>+ New Chat</button>
           <input
             placeholder="Search chats..."
@@ -341,7 +512,7 @@ function App() {
 
       <main className="main-area">
         <header className="header">
-          <h2>ChatABi</h2>
+          <h2 className="brand"><img src="/chatabi-logo.png" alt="ChatABi logo" /> ChatABi</h2>
           <span className="online">● Online</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '12px' }}>
@@ -354,7 +525,7 @@ function App() {
         <section className="chat">
           {messages.length === 0 ? (
             <div className="welcome">
-              <div className="ai-icon">🤖</div>
+              <div className="ai-icon"><img src="/chatabi-logo.png" alt="ChatABi logo" /></div>
               <h1>What can I help with?</h1>
               <p>Talk with ChatABi using text, files or voice.</p>
             </div>
@@ -372,15 +543,30 @@ function App() {
                         📎 {msg.files.join(', ')}
                       </div>
                     )}
+                    <button onClick={() => copyMessage(msg.text)}>
+                      📋 Copy
+                    </button>
                     {msg.role === 'ai' && (
                       <button onClick={() => speakReply(msg.text)}>
                         🔊 Listen
                       </button>
                     )}
+                    {msg.role === 'ai' && index === messages.length - 1 && (
+                      <button onClick={regenerateResponse} disabled={loading}>
+                        🔄 Regenerate
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
-              {loading && <p className="thinking">ChatABi is thinking...</p>}
+              {loading && (
+                <div className="thinking">
+                  <p>ChatABi is thinking...</p>
+                  <button onClick={stopGeneration}>
+                    ⏹ Stop Generating
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

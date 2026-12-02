@@ -44,6 +44,7 @@ app.post('/api/chat', async (req, res) => {
   try {
     const {
       message,
+      history = [],
       attachments = [],
       thinkHarder = false,
       webSearch = false
@@ -99,9 +100,25 @@ app.post('/api/chat', async (req, res) => {
       config.tools = [{ googleSearch: {} }]
     }
 
+    const previousMessages = Array.isArray(history)
+      ? history.slice(-20)
+          .filter(item =>
+            item &&
+            ['user', 'model'].includes(item.role) &&
+            typeof item.text === 'string'
+          )
+          .map(item => ({
+            role: item.role,
+            parts: [{ text: item.text.slice(0, 10000) }]
+          }))
+      : []
+
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash',
-      contents: [{ role: 'user', parts }],
+      contents: [
+        ...previousMessages,
+        { role: 'user', parts }
+      ],
       config
     })
 
