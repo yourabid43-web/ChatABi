@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
+import PrivacyPolicy from './PrivacyPolicy'
 import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, googleProvider, db } from './firebase'
 import {
@@ -24,6 +25,7 @@ function App() {
   const [attachments, setAttachments] = useState([])
   const [thinkHarder, setThinkHarder] = useState(false)
   const [webSearch, setWebSearch] = useState(false)
+  const [showPrivacy, setShowPrivacy] = useState(false)
 
   const photoRef = useRef(null)
   const cameraRef = useRef(null)
@@ -486,6 +488,10 @@ function App() {
     )
   }
 
+  if (showPrivacy) {
+    return <PrivacyPolicy onBack={() => setShowPrivacy(false)} />
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -695,6 +701,13 @@ function App() {
         <p className="footer-text">
           ChatABi can make mistakes. Check important information.
         </p>
+
+        <button
+          className="privacy-link"
+          onClick={() => setShowPrivacy(true)}
+        >
+          Privacy Policy
+        </button>
       </main>
     </div>
   )
