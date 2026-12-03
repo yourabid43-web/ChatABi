@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
 import PrivacyPolicy from './PrivacyPolicy'
+import Terms from './Terms'
 import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, googleProvider, db } from './firebase'
 import {
@@ -26,6 +27,7 @@ function App() {
   const [thinkHarder, setThinkHarder] = useState(false)
   const [webSearch, setWebSearch] = useState(false)
   const [showPrivacy, setShowPrivacy] = useState(false)
+  const [showTerms, setShowTerms] = useState(false)
 
   const photoRef = useRef(null)
   const cameraRef = useRef(null)
@@ -492,6 +494,10 @@ function App() {
     return <PrivacyPolicy onBack={() => setShowPrivacy(false)} />
   }
 
+  if (showTerms) {
+    return <Terms onBack={() => setShowTerms(false)} />
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -707,6 +713,13 @@ function App() {
           onClick={() => setShowPrivacy(true)}
         >
           Privacy Policy
+        </button>
+
+        <button
+          className="privacy-link"
+          onClick={() => setShowTerms(true)}
+        >
+          Terms of Service
         </button>
       </main>
     </div>
