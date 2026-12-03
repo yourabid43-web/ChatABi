@@ -64,8 +64,8 @@ function PrivacyPolicy({ onBack }) {
 
       <h2>9. Contact</h2>
       <p>
-        For privacy questions, contact the ChatABi team through
-        the official contact channel published on our website.
+        For privacy questions, contact us at
+        yourabid43@gmail.com.
       </p>
     </div>
   )
