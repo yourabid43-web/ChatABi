@@ -417,3 +417,202 @@ button {
   object-fit: contain;
   border-radius: 50%;
 }
+
+/* ChatGPT-style message layout */
+.message-row {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  margin-bottom: 30px;
+}
+
+.user-row {
+  justify-content: flex-end;
+}
+
+.ai-row {
+  justify-content: flex-start;
+}
+
+.ai-avatar {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  margin-top: 3px;
+}
+
+.ai-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.message-content {
+  max-width: min(80%, 680px);
+  min-width: 0;
+  position: relative;
+}
+
+.user-message {
+  background: #303030;
+  padding: 12px 17px;
+  border-radius: 22px;
+  line-height: 1.7;
+}
+
+.ai-message {
+  background: transparent;
+  padding: 5px 0;
+  line-height: 1.8;
+}
+
+.message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.message-actions button,
+.user-copy {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #aaa;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+}
+
+.message-actions button:hover,
+.user-copy:hover {
+  background: #383838;
+  color: white;
+}
+
+.message-actions .selected-action {
+  background: #454545;
+  color: white;
+}
+
+.user-copy {
+  margin: 5px 0 0 auto;
+}
+
+.message-menu-wrap {
+  position: relative;
+}
+
+.message-menu {
+  position: absolute;
+  left: 0;
+  bottom: 40px;
+  width: 175px;
+  padding: 6px;
+  background: #292929;
+  border: 1px solid #484848;
+  border-radius: 12px;
+  box-shadow: 0 8px 25px #0008;
+  z-index: 30;
+}
+
+.message-actions .message-menu button {
+  width: 100%;
+  height: auto;
+  display: block;
+  text-align: left;
+  padding: 10px;
+  color: #eee;
+  font-size: 13px;
+}
+
+.message-actions .message-menu button:hover {
+  background: #414141;
+}
+
+@media (max-width: 650px) {
+  .message-content {
+    max-width: 88%;
+  }
+
+  .message-row {
+    gap: 9px;
+    margin-bottom: 24px;
+  }
+
+  .message-actions {
+    gap: 2px;
+  }
+
+  .message-actions button {
+    width: 31px;
+    height: 31px;
+  }
+}
+
+/* Clean outline SVG icons */
+.message-actions button svg,
+.user-copy svg,
+.voice-btn svg,
+.send svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.voice-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.voice-btn:hover {
+  background: #444;
+}
+
+.voice-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.listening-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff5252;
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.send svg {
+  width: 19px;
+  height: 19px;
+}
+
+.message-actions button {
+  cursor: pointer;
+}

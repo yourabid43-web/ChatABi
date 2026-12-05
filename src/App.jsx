@@ -28,6 +28,8 @@ function App() {
   const [webSearch, setWebSearch] = useState(false)
   const [showPrivacy, setShowPrivacy] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
+  const [messageFeedback, setMessageFeedback] = useState({})
+  const [openMessageMenu, setOpenMessageMenu] = useState(null)
 
   const photoRef = useRef(null)
   const cameraRef = useRef(null)
@@ -167,6 +169,28 @@ function App() {
     } catch {
       alert('Copy failed. Please try again.')
     }
+  }
+
+  async function shareMessage(text) {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'ChatABi', text })
+      } else {
+        await copyMessage(text)
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        alert('Unable to share this message.')
+      }
+    }
+  }
+
+  function setFeedback(index, value) {
+    setMessageFeedback(prev => ({
+      ...prev,
+      [`${activeId}-${index}`]:
+        prev[`${activeId}-${index}`] === value ? null : value
+    }))
   }
 
   function speakReply(text) {
@@ -556,29 +580,74 @@ function App() {
           ) : (
             <div className="messages">
               {messages.map((msg, index) => (
-                <div className="message-row" key={index}>
-                  <div className="avatar">
-                    {msg.role === 'user' ? '👤' : '🤖'}
-                  </div>
-                  <div className="message">
-                    <p>{msg.text}</p>
-                    {msg.files?.length > 0 && (
-                      <div className="message-files">
-                        📎 {msg.files.join(', ')}
+                <div
+                  className={`message-row ${msg.role === 'user' ? 'user-row' : 'ai-row'}`}
+                  key={index}
+                >
+                  {msg.role === 'ai' && (
+                    <div className="avatar ai-avatar">
+                      <img src="/chatabi-logo.png" alt="ChatABi" />
+                    </div>
+                  )}
+
+                  <div className="message-content">
+                    <div className={`message ${msg.role === 'user' ? 'user-message' : 'ai-message'}`}>
+                      <p>{msg.text}</p>
+                      {msg.files?.length > 0 && (
+                        <div className="message-files">
+                          📎 {msg.files.join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    {msg.role === 'ai' && (
+                      <div className="message-actions">
+                        <button title="Copy" onClick={() => copyMessage(msg.text)}><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+                        <button
+                          title="Good response"
+                          className={messageFeedback[`${activeId}-${index}`] === 'like' ? 'selected-action' : ''}
+                          onClick={() => setFeedback(index, 'like')}
+                        ><svg viewBox="0 0 24 24"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8c2 0 3 2 2 4l-1 4h6a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/></svg></button>
+                        <button
+                          title="Bad response"
+                          className={messageFeedback[`${activeId}-${index}`] === 'dislike' ? 'selected-action' : ''}
+                          onClick={() => setFeedback(index, 'dislike')}
+                        ><svg viewBox="0 0 24 24"><path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8c2 0 3-2 2-4l-1-4h6a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/></svg></button>
+                        <button title="Read aloud" onClick={() => speakReply(msg.text)}><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 9a5 5 0 0 1 0 6M18 5a10 10 0 0 1 0 14"/></svg></button>
+                        <button title="Share" onClick={() => shareMessage(msg.text)}><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 11 6-5M9 13l6 5"/></svg></button>
+                        <div className="message-menu-wrap">
+                          <button
+                            title="More options"
+                            onClick={() => setOpenMessageMenu(openMessageMenu === index ? null : index)}
+                          ><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+                          {openMessageMenu === index && (
+                            <div className="message-menu">
+                              <button onClick={() => {
+                                copyMessage(msg.text)
+                                setOpenMessageMenu(null)
+                              }}>▢ Copy response</button>
+                              <button onClick={() => {
+                                shareMessage(msg.text)
+                                setOpenMessageMenu(null)
+                              }}>↗ Share</button>
+                              <button onClick={() => {
+                                speakReply(msg.text)
+                                setOpenMessageMenu(null)
+                              }}>🔊 Read aloud</button>
+                              {index === messages.length - 1 && (
+                                <button disabled={loading} onClick={() => {
+                                  setOpenMessageMenu(null)
+                                  regenerateResponse()
+                                }}>🔄 Regenerate</button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
-                    <button onClick={() => copyMessage(msg.text)}>
-                      📋 Copy
-                    </button>
-                    {msg.role === 'ai' && (
-                      <button onClick={() => speakReply(msg.text)}>
-                        🔊 Listen
-                      </button>
-                    )}
-                    {msg.role === 'ai' && index === messages.length - 1 && (
-                      <button onClick={regenerateResponse} disabled={loading}>
-                        🔄 Regenerate
-                      </button>
+
+                    {msg.role === 'user' && (
+                      <button className="user-copy" title="Copy" onClick={() => copyMessage(msg.text)}>▢</button>
                     )}
                   </div>
                 </div>
@@ -675,10 +744,6 @@ function App() {
               onChange={addFiles}
             />
 
-            <button className="voice-btn" onClick={startVoiceInput}>
-              {listening ? '🎙️' : '🎤'}
-            </button>
-
             <input
               className="message-input"
               value={message}
@@ -687,8 +752,13 @@ function App() {
               placeholder="Message ChatABi..."
             />
 
+            <button className="voice-btn" onClick={startVoiceInput} title="Voice input">
+              <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>
+              {listening && <span className="listening-dot"/>}
+            </button>
+
             <button className="send" onClick={sendMessage} disabled={loading}>
-              ➤
+              <svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg>
             </button>
           </div>
 
