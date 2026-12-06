@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import './App.css'
-import PrivacyPolicy from './PrivacyPolicy'
-import Terms from './Terms'
-import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
-import { auth, googleProvider, db } from './firebase'
+import { auth, googleProvider } from './firebase'
 import {
   onAuthStateChanged,
   signInWithPopup,
   signOut
 } from 'firebase/auth'
+
+const PrivacyPolicy = lazy(() => import('./PrivacyPolicy'))
+const Terms = lazy(() => import('./Terms'))
 
 function App() {
   const [user, setUser] = useState(null)
@@ -64,20 +64,10 @@ function App() {
         setChats(localChats)
 
         try {
-          const snapshot = await getDocs(
-            collection(db, 'users', currentUser.uid, 'chats')
-          )
+          const { loadCloudChats } = await import('./firestore')
+          const remoteChats = await loadCloudChats(currentUser.uid)
 
           if (!active || version !== loadVersion) return
-
-          const remoteChats = snapshot.docs.map(item => {
-            const chatData = item.data()
-            delete chatData.updatedAt
-            return {
-              ...chatData,
-              id: Number(item.id) || item.id
-            }
-          })
 
           const mergedMap = new Map()
 
@@ -124,16 +114,8 @@ function App() {
 
     async function saveChatsToCloud() {
       try {
-        await Promise.all(chats.map(chat =>
-          setDoc(
-            doc(db, 'users', user.uid, 'chats', String(chat.id)),
-            {
-              title: chat.title || 'New Chat',
-              messages: chat.messages || [],
-              updatedAt: serverTimestamp()
-            }
-          )
-        ))
+        const { saveCloudChats } = await import('./firestore')
+        await saveCloudChats(user.uid, chats)
       } catch (error) {
         console.error('Cloud history save failed:', error)
       }
@@ -454,9 +436,8 @@ function App() {
     if (activeId === id) setActiveId(null)
 
     try {
-      await deleteDoc(
-        doc(db, 'users', user.uid, 'chats', String(id))
-      )
+      const { deleteCloudChat } = await import('./firestore')
+      await deleteCloudChat(user.uid, id)
     } catch (error) {
       console.error('Cloud chat delete failed:', error)
       alert('Cloud delete failed. Please check your internet connection.')
@@ -515,11 +496,11 @@ function App() {
   }
 
   if (showPrivacy) {
-    return <PrivacyPolicy onBack={() => setShowPrivacy(false)} />
+    return <Suspense fallback={null}><PrivacyPolicy onBack={() => setShowPrivacy(false)} /></Suspense>
   }
 
   if (showTerms) {
-    return <Terms onBack={() => setShowTerms(false)} />
+    return <Suspense fallback={null}><Terms onBack={() => setShowTerms(false)} /></Suspense>
   }
 
   return (
