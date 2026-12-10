@@ -10,6 +10,58 @@ import {
 const PrivacyPolicy = lazy(() => import('./PrivacyPolicy'))
 const Terms = lazy(() => import('./Terms'))
 
+async function readStreamedReply(response, onText) {
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.error || 'AI Error')
+  }
+
+  if (!response.body) {
+    throw new Error('Streaming is not supported by this browser.')
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let reply = ''
+
+  function processEvent(event) {
+    const dataLine = event.split('\n').find(line => line.startsWith('data: '))
+    if (!dataLine) return false
+
+    const data = dataLine.slice(6)
+    if (data === '[DONE]') return true
+
+    const parsed = JSON.parse(data)
+    if (parsed.error) throw new Error(parsed.error)
+
+    if (typeof parsed.text === 'string') {
+      reply += parsed.text
+      onText(reply)
+    }
+
+    return false
+  }
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+
+    buffer += decoder.decode(value, { stream: true })
+    const events = buffer.split('\n\n')
+    buffer = events.pop() || ''
+
+    for (const event of events) {
+      if (processEvent(event)) return reply || 'No response generated.'
+    }
+  }
+
+  buffer += decoder.decode()
+  if (buffer.trim()) processEvent(buffer)
+
+  return reply || 'No response generated.'
+}
+
 function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -331,10 +383,9 @@ function App() {
         })
       })
 
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'AI Error')
-
-      const reply = data.reply || 'No response generated.'
+      const reply = await readStreamedReply(response, streamedText => {
+        updateMessages(id, [...updated, { role: 'ai', text: streamedText }])
+      })
 
       updateMessages(id, [...updated, { role: 'ai', text: reply }])
       speakReply(reply)
@@ -399,10 +450,10 @@ function App() {
         })
       })
 
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'AI Error')
+      const reply = await readStreamedReply(response, streamedText => {
+        updateMessages(chatId, [...updated, { role: 'ai', text: streamedText }])
+      })
 
-      const reply = data.reply || 'No response generated.'
       updateMessages(chatId, [...updated, { role: 'ai', text: reply }])
       speakReply(reply)
     } catch (error) {

@@ -147,7 +147,7 @@ app.post('/api/chat', async (req, res) => {
           }))
       : []
 
-    const response = await ai.models.generateContent({
+    const stream = await ai.models.generateContentStream({
       model: 'gemini-3.5-flash',
       contents: [
         ...previousMessages,
@@ -156,12 +156,28 @@ app.post('/api/chat', async (req, res) => {
       config
     })
 
-    res.json({
-      reply: response.text || 'No response generated.'
-    })
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache, no-transform')
+    res.setHeader('Connection', 'keep-alive')
+    res.flushHeaders?.()
+
+    for await (const chunk of stream) {
+      if (chunk.text) {
+        res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`)
+      }
+    }
+
+    res.write('data: [DONE]\n\n')
+    res.end()
 
   } catch (error) {
     console.error('AI Error:', error.message)
+
+    if (res.headersSent) {
+      res.write(`event: error\ndata: ${JSON.stringify({ error: 'AI is temporarily unavailable. Please try again.' })}\n\n`)
+      return res.end()
+    }
+
     res.status(500).json({
       error: 'AI is temporarily unavailable. Please try again.'
     })
