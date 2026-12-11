@@ -513,7 +513,7 @@ function App() {
         color: 'white',
         padding: '20px'
       }}>
-        <div style={{
+        <div className="welcome-login-card" style={{
           width: '100%',
           maxWidth: '380px',
           textAlign: 'center',
@@ -521,7 +521,7 @@ function App() {
           borderRadius: '18px',
           background: '#1d1d29'
         }}>
-          <div style={{ fontSize: '52px' }}>🤖</div>
+          <div className="welcome-login-icon">🤖</div>
           <h1>Welcome to ChatABi</h1>
           <p>Sign in with Google to start chatting.</p>
           <button

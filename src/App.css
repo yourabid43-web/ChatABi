@@ -684,3 +684,79 @@ button {
   }
 }
 
+
+/* ChatABi Welcome Animation */
+.welcome-login-card {
+  animation: welcomeAppear 0.8s ease both;
+  box-shadow: 0 15px 50px rgba(100, 80, 255, 0.12);
+}
+
+.welcome-login-icon {
+  display: inline-block;
+  font-size: 52px;
+  animation: robotFloat 3s ease-in-out infinite;
+}
+
+.welcome-login-card h1 {
+  animation: welcomeText 0.9s ease 0.2s both;
+}
+
+.welcome-login-card p {
+  animation: welcomeText 0.9s ease 0.4s both;
+}
+
+.welcome-login-card button {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: welcomeText 0.9s ease 0.6s both;
+}
+
+.welcome-login-card button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 20px rgba(255, 255, 255, 0.15);
+}
+
+.welcome-login-card button:active {
+  transform: scale(0.97);
+}
+
+@keyframes welcomeAppear {
+  from {
+    opacity: 0;
+    transform: translateY(25px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes welcomeText {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes robotFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-login-card,
+  .welcome-login-icon,
+  .welcome-login-card h1,
+  .welcome-login-card p,
+  .welcome-login-card button {
+    animation: none;
+    transition: none;
+  }
+}
