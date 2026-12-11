@@ -311,10 +311,6 @@ function App() {
     })
   }
 
-  function stopGeneration() {
-    abortControllerRef.current?.abort()
-  }
-
   async function sendMessage() {
     if ((!message.trim() && !attachments.length) || loading) return
 
@@ -686,10 +682,11 @@ function App() {
               ))}
               {loading && (
                 <div className="thinking">
-                  <p>ChatABi is thinking...</p>
-                  <button onClick={stopGeneration}>
-                    ⏹ Stop Generating
-                  </button>
+                  <div className="typing-indicator" role="status" aria-label="ChatABi is typing">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
                 </div>
               )}
             </div>
