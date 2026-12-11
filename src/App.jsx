@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import './App.css'
+import { Capacitor } from '@capacitor/core'
 import { auth, googleProvider } from './firebase'
 import {
   onAuthStateChanged,
@@ -9,6 +10,8 @@ import {
 
 const PrivacyPolicy = lazy(() => import('./PrivacyPolicy'))
 const Terms = lazy(() => import('./Terms'))
+
+const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://chatabi.onrender.com' : ''
 
 async function readStreamedReply(response, onText) {
   if (!response.ok) {
@@ -360,7 +363,7 @@ function App() {
       const idToken = await auth.currentUser?.getIdToken()
       if (!idToken) throw new Error('Please sign in again.')
 
-      const response = await fetch('/api/chat', {
+      const response = await fetch(`${API_BASE_URL}/api/chat`, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -427,7 +430,7 @@ function App() {
       const idToken = await auth.currentUser?.getIdToken()
       if (!idToken) throw new Error('Please sign in again.')
 
-      const response = await fetch('/api/chat', {
+      const response = await fetch(`${API_BASE_URL}/api/chat`, {
         method: 'POST',
         signal: controller.signal,
         headers: {

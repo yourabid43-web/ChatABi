@@ -32,3 +32,15 @@ server.js.backup
 *~
 *-backup.*
 *-before-*.*
+
+# Android generated files
+android/.gradle/
+android/**/build/
+android/local.properties
+
+# Project backup files
+*.backup
+*.backup-*
+*.before-*
+*-backup*
+*-backup*
