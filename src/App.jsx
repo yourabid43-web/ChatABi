@@ -164,16 +164,16 @@ function App() {
   useEffect(() => {
     if (!user || authLoading || !syncReady) return
 
-    async function saveChatsToCloud() {
+    const saveTimer = setTimeout(async () => {
       try {
         const { saveCloudChats } = await import('./firestore')
         await saveCloudChats(user.uid, chats)
       } catch (error) {
         console.error('Cloud history save failed:', error)
       }
-    }
+    }, 1200)
 
-    saveChatsToCloud()
+    return () => clearTimeout(saveTimer)
   }, [chats, user, authLoading, syncReady])
 
   async function loginWithGoogle() {
