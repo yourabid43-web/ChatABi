@@ -44,3 +44,11 @@ android/local.properties
 *.before-*
 *-backup*
 *-backup*
+chatabi-upload.jks
+*.jks
+*.keystore
+*.b64
+chatabi-upload.jks
+*.jks
+*.keystore
+*.b64

@@ -2,9 +2,12 @@ import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import './App.css'
 import { Capacitor } from '@capacitor/core'
 import { auth, googleProvider } from './firebase'
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithCredential,
+  GoogleAuthProvider,
   signOut
 } from 'firebase/auth'
 
@@ -181,7 +184,23 @@ function App() {
 
   async function loginWithGoogle() {
     try {
-      await signInWithPopup(auth, googleProvider)
+      if (Capacitor.getPlatform() === 'android') {
+        const result = await FirebaseAuthentication.signInWithGoogle({
+          skipNativeAuth: true
+        })
+
+        const idToken = result.credential?.idToken
+        const accessToken = result.credential?.accessToken
+
+        if (!idToken) {
+          throw new Error('Google থেকে ID Token পাওয়া যায়নি।')
+        }
+
+        const credential = GoogleAuthProvider.credential(idToken, accessToken)
+        await signInWithCredential(auth, credential)
+      } else {
+        await signInWithPopup(auth, googleProvider)
+      }
     } catch (error) {
       alert('Google Login Error: ' + error.message)
     }

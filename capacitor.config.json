@@ -1,5 +1,11 @@
 {
   "appId": "com.abid.chatabi",
   "appName": "ChatABi",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
 }
