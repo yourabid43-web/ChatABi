@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1027469607601",
+    "project_id": "chatabi-49125",
+    "storage_bucket": "chatabi-49125.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1027469607601:android:8b58103dd985ae98731890",
+        "android_client_info": {
+          "package_name": "com.abid.chatabi"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1027469607601-90a51scm42p7hlhq5ikk658qdvibn739.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnnIwwuop6YHOPaRDfynY6lvH3ZJNIWQ8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1027469607601-90a51scm42p7hlhq5ikk658qdvibn739.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
