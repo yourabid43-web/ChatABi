@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "1027469607601-2ts501j1c2onph6dtouh9t372e1v0hs1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.abid.chatabi",
+            "certificate_hash": "1eb35432bd21945fc63c39068f70513cec913cd0"
+          }
+        },
+        {
+          "client_id": "1027469607601-6rakugr1uer0d27uiti6bhv6c1a0hg4c.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.abid.chatabi",
+            "certificate_hash": "78f1cbe0dc90475ff954310dbf9178480164084b"
+          }
+        },
+        {
           "client_id": "1027469607601-90a51scm42p7hlhq5ikk658qdvibn739.apps.googleusercontent.com",
           "client_type": 3
         }
