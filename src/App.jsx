@@ -808,7 +808,7 @@ function App() {
               {listening && <span className="listening-dot"/>}
             </button>
 
-            <button className="send" onClick={sendMessage} disabled={loading}>
+            <button className="send" onClick={() => { alert("SEND CLICK WORKS"); sendMessage() }} disabled={loading}>
               <svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg>
             </button>
           </div>
