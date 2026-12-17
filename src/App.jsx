@@ -265,7 +265,9 @@ function App() {
   }
 
   function stopSpeaking() {
-    window.speechSynthesis.cancel()
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
     setSpeaking(false)
   }
 
