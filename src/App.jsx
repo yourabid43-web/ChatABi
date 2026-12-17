@@ -302,11 +302,19 @@ function App() {
   }
 
   function updateMessages(id, newMessages) {
-    setChats(prev =>
-      prev.map(chat =>
-        chat.id === id ? { ...chat, messages: newMessages } : chat
-      )
-    )
+    setChats(prev => {
+      const exists = prev.some(chat => chat.id === id);
+      if (exists) {
+        return prev.map(chat =>
+          chat.id === id ? { ...chat, messages: newMessages } : chat
+        );
+      }
+      return [...prev, {
+        id,
+        title: newMessages[0]?.text?.slice(0, 30) || "New Chat",
+        messages: newMessages
+      }];
+    });
   }
 
   function addFiles(event) {
