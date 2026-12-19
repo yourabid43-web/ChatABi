@@ -1,4 +1,5 @@
 import express from 'express'
+import cors from 'cors'
 import { GoogleGenAI } from '@google/genai'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -6,6 +7,26 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 
 const app = express()
+
+const allowedOrigins = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'https://chatabi.onrender.com',
+  'http://localhost:5173'
+])
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true)
+    }
+    callback(new Error('Origin not allowed by CORS'))
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}))
+
 const PORT = process.env.PORT || 3001
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
