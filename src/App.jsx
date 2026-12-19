@@ -80,6 +80,8 @@ function App() {
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [search, setSearch] = useState('')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const touchStart = useRef(null)
   const [plusOpen, setPlusOpen] = useState(false)
   const [attachments, setAttachments] = useState([])
   const [thinkHarder, setThinkHarder] = useState(false)
@@ -298,6 +300,7 @@ function App() {
 
   function newChat() {
     stopSpeaking()
+    setSidebarOpen(false)
     setActiveId(null)
     setMessage('')
     setAttachments([])
@@ -582,9 +585,27 @@ function App() {
     return <Suspense fallback={null}><Terms onBack={() => setShowTerms(false)} /></Suspense>
   }
 
+  function handleTouchStart(e) {
+    const touch = e.touches[0]
+    touchStart.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function handleTouchEnd(e) {
+    if (!touchStart.current) return
+    const start = touchStart.current
+    const touch = e.changedTouches[0]
+    const dx = touch.clientX - start.x
+    const dy = Math.abs(touch.clientY - start.y)
+    touchStart.current = null
+
+    if (dy > 60 || Math.abs(dx) < 70) return
+    if (dx > 0 && start.x < 30) setSidebarOpen(true)
+    if (dx < 0 && sidebarOpen) setSidebarOpen(false)
+  }
+
   return (
-    <div className="app">
-      <aside className="sidebar">
+    <div className="app" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="side-top">
           <h2 className="brand"><img src="/chatabi-logo.png" alt="ChatABi logo" /> ChatABi</h2>
           <button className="new-chat" onClick={newChat}>+ New Chat</button>
@@ -603,7 +624,7 @@ function App() {
             <div
               className="history-item"
               key={chat.id}
-              onClick={() => setActiveId(chat.id)}
+              onClick={() => { setActiveId(chat.id); setSidebarOpen(false) }}
             >
               <span>{chat.title}</span>
               <button onClick={e => {
@@ -618,8 +639,10 @@ function App() {
           ))}
       </aside>
 
+      {sidebarOpen && <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />}
       <main className="main-area">
         <header className="header">
+          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open chat menu">☰</button>
           <h2 className="brand"><img src="/chatabi-logo.png" alt="ChatABi logo" /> ChatABi</h2>
           <span className="online">● Online</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
