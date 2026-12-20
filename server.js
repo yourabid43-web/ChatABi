@@ -98,8 +98,10 @@ app.post('/api/chat', async (req, res) => {
       return res.status(401).json({ error: 'Please sign in to continue.' })
     }
 
+    const authStartedAt = Date.now()
     try {
       await adminAuth.verifyIdToken(token)
+      console.log(`[TIMING] Firebase auth: ${Date.now() - authStartedAt}ms`)
     } catch {
       return res.status(401).json({ error: 'Session expired. Please sign in again.' })
     }
@@ -175,6 +177,7 @@ app.post('/api/chat', async (req, res) => {
           }))
       : []
 
+    const geminiStartedAt = Date.now()
     const stream = await ai.models.generateContentStream({
       model: 'gemini-3.5-flash',
       contents: [
@@ -189,12 +192,18 @@ app.post('/api/chat', async (req, res) => {
     res.setHeader('Connection', 'keep-alive')
     res.flushHeaders?.()
 
+    let firstChunkLogged = false
     for await (const chunk of stream) {
+      if (chunk.text && !firstChunkLogged) {
+        console.log(`[TIMING] Gemini first chunk: ${Date.now() - geminiStartedAt}ms`)
+        firstChunkLogged = true
+      }
       if (chunk.text) {
         res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`)
       }
     }
 
+    console.log(`[TIMING] Gemini total: ${Date.now() - geminiStartedAt}ms`)
     res.write('data: [DONE]\n\n')
     res.end()
 
