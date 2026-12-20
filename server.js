@@ -179,7 +179,7 @@ app.post('/api/chat', async (req, res) => {
 
     const geminiStartedAt = Date.now()
     const stream = await ai.models.generateContentStream({
-      model: 'gemini-3.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: [
         ...previousMessages,
         { role: 'user', parts }
