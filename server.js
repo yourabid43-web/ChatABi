@@ -45,6 +45,42 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
   }
 }
 
+const OWNER_UID = process.env.OWNER_UID || ''
+
+async function authenticateFirebase(req, res, next) {
+  if (!adminAuth) {
+    return res.status(503).json({ error: 'Authentication is not configured.' })
+  }
+
+  const authHeader = req.headers.authorization || ''
+  const token = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7)
+    : ''
+
+  if (!token) {
+    return res.status(401).json({ error: 'Please sign in to continue.' })
+  }
+
+  try {
+    req.auth = await adminAuth.verifyIdToken(token, true)
+    next()
+  } catch {
+    return res.status(401).json({ error: 'Session expired. Please sign in again.' })
+  }
+}
+
+function requireOwner(req, res, next) {
+  if (!OWNER_UID) {
+    return res.status(503).json({ error: 'Owner access is not configured.' })
+  }
+
+  if (!req.auth?.uid || req.auth.uid !== OWNER_UID) {
+    return res.status(403).json({ error: 'Owner access required.' })
+  }
+
+  next()
+}
+
 if (!process.env.GEMINI_API_KEY) {
   console.error('GEMINI_API_KEY not found!')
   process.exit(1)
@@ -99,8 +135,10 @@ app.post('/api/chat', async (req, res) => {
     }
 
     const authStartedAt = Date.now()
+    let decodedToken
     try {
-      await adminAuth.verifyIdToken(token)
+      decodedToken = await adminAuth.verifyIdToken(token)
+      req.auth = decodedToken
       console.log(`[TIMING] Firebase auth: ${Date.now() - authStartedAt}ms`)
     } catch {
       return res.status(401).json({ error: 'Session expired. Please sign in again.' })
@@ -219,6 +257,10 @@ app.post('/api/chat', async (req, res) => {
       error: 'AI is temporarily unavailable. Please try again.'
     })
   }
+})
+
+app.get('/api/owner/check', authenticateFirebase, requireOwner, (req, res) => {
+  res.json({ owner: true, message: 'Owner access verified.' })
 })
 
 app.use(express.static(path.join(__dirname, 'dist')))
