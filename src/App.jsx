@@ -70,6 +70,8 @@ async function readStreamedReply(response, onText) {
 
 function App() {
   const [user, setUser] = useState(null)
+  const [isOwner, setIsOwner] = useState(false)
+  const [ownerSection, setOwnerSection] = useState('chat')
   const [authLoading, setAuthLoading] = useState(true)
   const [syncReady, setSyncReady] = useState(false)
   const [chats, setChats] = useState([])
@@ -161,6 +163,30 @@ function App() {
   }, [])
 
   useEffect(() => {
+    let active = true
+    setIsOwner(false)
+
+    if (!user) return () => { active = false }
+
+    async function verifyOwner() {
+      try {
+        const idToken = await user.getIdToken()
+        const response = await fetch(`${API_BASE_URL}/api/owner/check`, {
+          headers: { Authorization: `Bearer ${idToken}` }
+        })
+
+        if (active) setIsOwner(response.ok)
+      } catch (error) {
+        console.error('Owner verification failed:', error)
+        if (active) setIsOwner(false)
+      }
+    }
+
+    verifyOwner()
+    return () => { active = false }
+  }, [user])
+
+  useEffect(() => {
     if (user && !authLoading && syncReady) {
       localStorage.setItem(
         `chatabi_chats_${user.uid}`,
@@ -219,6 +245,7 @@ function App() {
 
   const activeChat = chats.find(c => c.id === activeId)
   const messages = activeChat?.messages || []
+  const showOwnerPanel = isOwner && ownerSection !== 'chat'
 
   async function copyMessage(text) {
     try {
@@ -616,6 +643,30 @@ function App() {
           />
         </div>
 
+        {isOwner && (
+          <div className="owner-menu">
+            <p className="history-title">Owner Dashboard</p>
+            {[
+              ['users', 'User Management'],
+              ['security', 'Security Center'],
+              ['analytics', 'Usage & Analytics'],
+              ['settings', 'Owner Settings'],
+              ['chat', 'ChatABi Chat']
+            ].map(([section, label]) => (
+              <button
+                key={section}
+                className={`owner-menu-item ${ownerSection === section ? 'active' : ''}`}
+                onClick={() => {
+                  setOwnerSection(section)
+                  setSidebarOpen(false)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <p className="history-title">Chat History</p>
 
         {chats
@@ -653,6 +704,26 @@ function App() {
           </div>
         </header>
 
+        {showOwnerPanel ? (
+          <section className="owner-content">
+            <div className="owner-page-heading">
+              <p>CHATABI OWNER CONSOLE</p>
+              <h1>
+                {ownerSection === 'users' ? 'User Management' :
+                 ownerSection === 'security' ? 'Security Center' :
+                 ownerSection === 'analytics' ? 'Usage & Analytics' :
+                 'Owner Settings'}
+              </h1>
+              <span>Manage and monitor your ChatABi platform.</span>
+            </div>
+            <div className="owner-panel-card">
+              <h3>Dashboard</h3>
+              <p>Secure backend integration is pending for this section.</p>
+              <span className="owner-panel-status">Backend integration pending</span>
+            </div>
+          </section>
+        ) : (
+        <>
         <section className="chat">
           {messages.length === 0 ? (
             <div className="welcome">
@@ -856,6 +927,8 @@ function App() {
           <button className="stop-voice" onClick={stopSpeaking}>
             ⏹ Stop Voice
           </button>
+        )}
+        </>
         )}
 
         <p className="footer-text">

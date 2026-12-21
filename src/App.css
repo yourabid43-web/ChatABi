@@ -857,3 +857,99 @@ button {
     animation: none;
   }
 }
+
+/* Owner Dashboard Sidebar */
+.owner-menu {
+  margin: 18px 10px;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 14px;
+  background: rgba(255,255,255,0.035);
+}
+
+.owner-menu-item {
+  display: block;
+  width: 100%;
+  padding: 11px 12px;
+  margin: 5px 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.owner-menu-item:hover,
+.owner-menu-item.active {
+  background: rgba(255,255,255,0.12);
+}
+
+
+/* Owner Dashboard Content */
+.owner-content {
+  flex: 1;
+  width: 100%;
+  padding: 28px 22px;
+  overflow-y: auto;
+}
+
+.owner-page-heading {
+  margin-bottom: 24px;
+}
+
+.owner-page-heading p {
+  color: #999;
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: 700;
+}
+
+.owner-page-heading h1 {
+  font-size: 27px;
+  margin: 10px 0;
+}
+
+.owner-page-heading span {
+  color: #999;
+  font-size: 14px;
+}
+
+.owner-panel-card {
+  max-width: 700px;
+  padding: 22px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.04);
+}
+
+.owner-panel-card h3 {
+  margin-top: 0;
+}
+
+.owner-panel-card p {
+  color: #aaa;
+  line-height: 1.6;
+}
+
+.owner-panel-status {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.08);
+  color: #aaa;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .owner-content {
+    padding: 22px 16px;
+  }
+
+  .owner-page-heading h1 {
+    font-size: 23px;
+  }
+}
