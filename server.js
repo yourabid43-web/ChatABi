@@ -453,6 +453,16 @@ app.get('/api/owner/check', authenticateFirebase, requireOwner, (req, res) => {
   res.json({ owner: true, message: 'Owner access verified.' })
 })
 
+app.get('/api/app-update', (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    versionName: '1.0.1',
+    versionCode: 2,
+    apkUrl: '',
+    releaseNotes: 'Latest ChatABi version.'
+  })
+})
+
 app.use(express.static(path.join(__dirname, 'dist')))
 
 app.get('/{*splat}', (req, res) => {

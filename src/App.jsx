@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
 import './App.css'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { App as CapacitorApp } from '@capacitor/app'
 import { auth, googleProvider } from './firebase'
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import {
@@ -15,6 +16,7 @@ const PrivacyPolicy = lazy(() => import('./PrivacyPolicy'))
 const Terms = lazy(() => import('./Terms'))
 
 const API_BASE_URL = Capacitor.isNativePlatform() ? 'https://chatabi.onrender.com' : ''
+const AppUpdater = registerPlugin('AppUpdater')
 
 async function readStreamedReply(response, onText) {
   if (!response.ok) {
@@ -85,6 +87,7 @@ function App() {
   const [ownerNotice, setOwnerNotice] = useState('')
   const [ownerBusyUid, setOwnerBusyUid] = useState('')
   const [authLoading, setAuthLoading] = useState(true)
+  const [appUpdate, setAppUpdate] = useState(null)
   const [syncReady, setSyncReady] = useState(false)
   const [chats, setChats] = useState([])
 
@@ -109,6 +112,60 @@ function App() {
   const cameraRef = useRef(null)
   const fileRef = useRef(null)
   const abortControllerRef = useRef(null)
+
+  const [updateInstalling, setUpdateInstalling] = useState(false)
+  const [updateError, setUpdateError] = useState('')
+
+  async function downloadAndInstallUpdate() {
+    if (!appUpdate?.apkUrl || updateInstalling) return
+
+    setUpdateInstalling(true)
+    setUpdateError('')
+
+    try {
+      await AppUpdater.downloadAndInstall({ url: appUpdate.apkUrl })
+    } catch (error) {
+      setUpdateError(error?.message || 'Update installation failed.')
+    } finally {
+      setUpdateInstalling(false)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    async function checkAppUpdate() {
+      if (!Capacitor.isNativePlatform()) return
+
+      try {
+        const [appInfo, response] = await Promise.all([
+          CapacitorApp.getInfo(),
+          fetch(`${API_BASE_URL}/api/app-update`, { cache: 'no-store' })
+        ])
+
+        if (!response.ok) throw new Error('Update check failed')
+
+        const update = await response.json()
+        const installedCode = Number(appInfo.build)
+        const latestCode = Number(update.versionCode)
+
+        if (
+          active &&
+          Number.isFinite(installedCode) &&
+          Number.isFinite(latestCode) &&
+          latestCode > installedCode &&
+          update.apkUrl
+        ) {
+          setAppUpdate(update)
+        }
+      } catch (error) {
+        console.error('App update check failed:', error)
+      }
+    }
+
+    checkAppUpdate()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -687,6 +744,47 @@ function App() {
           <div className="welcome-login-icon">🤖</div>
           <h1>Welcome to ChatABi</h1>
           <p>Sign in with Google to start chatting.</p>
+          {appUpdate && (
+            <div style={{
+              marginTop: '20px',
+              padding: '16px',
+              borderRadius: '12px',
+              background: '#292943',
+              textAlign: 'left'
+            }}>
+              <h3 style={{ margin: '0 0 8px' }}>
+                ChatABi Update Available
+              </h3>
+              <p style={{ margin: '0 0 12px', fontSize: '14px' }}>
+                Version {appUpdate.versionName} is ready to install.
+              </p>
+              {appUpdate.releaseNotes && (
+                <p style={{ fontSize: '13px' }}>{appUpdate.releaseNotes}</p>
+              )}
+              <button
+                onClick={downloadAndInstallUpdate}
+                disabled={updateInstalling}
+                style={{
+                  width: '100%',
+                  padding: '13px',
+                  border: 'none',
+                  borderRadius: '9px',
+                  background: '#8b7cff',
+                  color: 'white',
+                  fontWeight: 'bold',
+                  cursor: 'pointer'
+                }}
+              >
+                {updateInstalling ? 'Starting...' : 'Download & Install'}
+              </button>
+              {updateError && (
+                <p style={{ color: '#ff8585', fontSize: '13px' }}>
+                  {updateError}
+                </p>
+              )}
+            </div>
+          )}
+
           <button
             onClick={loginWithGoogle}
             style={{
