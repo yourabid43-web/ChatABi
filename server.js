@@ -456,10 +456,10 @@ app.get('/api/owner/check', authenticateFirebase, requireOwner, (req, res) => {
 app.get('/api/app-update', (req, res) => {
   res.set('Cache-Control', 'no-store')
   res.json({
-    versionName: '1.0.1',
-    versionCode: 2,
-    apkUrl: '',
-    releaseNotes: 'Latest ChatABi version.'
+    versionName: '1.0.2',
+    versionCode: 3,
+    apkUrl: 'https://github.com/yourabid43-web/ChatABi/releases/download/v1.0.2/app-debug.apk',
+    releaseNotes: 'ChatABi 1.0.2 is now available.'
   })
 })
 
