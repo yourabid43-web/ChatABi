@@ -5,6 +5,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
+import { getFirestore } from 'firebase-admin/firestore'
 
 const app = express()
 
@@ -33,6 +34,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 app.use(express.json({ limit: '20mb' }))
 
 let adminAuth = null
+let adminDb = null
 if (process.env.FIREBASE_SERVICE_ACCOUNT) {
   try {
     const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
@@ -40,6 +42,7 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
       credential: cert(serviceAccount)
     })
     adminAuth = getAuth(adminApp)
+    adminDb = getFirestore(adminApp)
   } catch (error) {
     console.error('Firebase Admin initialization failed:', error.message)
   }
@@ -137,7 +140,7 @@ app.post('/api/chat', async (req, res) => {
     const authStartedAt = Date.now()
     let decodedToken
     try {
-      decodedToken = await adminAuth.verifyIdToken(token)
+      decodedToken = await adminAuth.verifyIdToken(token, true)
       req.auth = decodedToken
       console.log(`[TIMING] Firebase auth: ${Date.now() - authStartedAt}ms`)
     } catch {
@@ -242,6 +245,17 @@ app.post('/api/chat', async (req, res) => {
     }
 
     console.log(`[TIMING] Gemini total: ${Date.now() - geminiStartedAt}ms`)
+
+    if (adminDb) {
+      try {
+        await adminDb.collection('owner_usage').add({
+          createdAt: new Date()
+        })
+      } catch (usageError) {
+        console.error('Usage tracking failed:', usageError.message)
+      }
+    }
+
     res.write('data: [DONE]\n\n')
     res.end()
 
@@ -256,6 +270,182 @@ app.post('/api/chat', async (req, res) => {
     res.status(500).json({
       error: 'AI is temporarily unavailable. Please try again.'
     })
+  }
+})
+
+
+async function recordOwnerEvent(type, details = {}, actorUid = '') {
+  if (!adminDb) return
+  try {
+    await adminDb.collection('owner_security_logs').add({
+      type,
+      details,
+      actorUid,
+      createdAt: new Date()
+    })
+  } catch (error) {
+    console.error('Owner event logging failed:', error.message)
+  }
+}
+
+app.get('/api/owner/users', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    if (!adminAuth) return res.status(503).json({ error: 'Firebase Admin unavailable.' })
+
+    const maxResults = Math.min(Math.max(Number(req.query.limit) || 100, 1), 1000)
+    const result = await adminAuth.listUsers(maxResults, req.query.pageToken || undefined)
+
+    await recordOwnerEvent('users_viewed', {}, req.auth.uid)
+
+    res.json({
+      users: result.users.map(user => ({
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || '',
+        disabled: user.disabled,
+        creationTime: user.metadata.creationTime,
+        lastSignInTime: user.metadata.lastSignInTime || null
+      })),
+      nextPageToken: result.pageToken || null
+    })
+  } catch (error) {
+    console.error('Owner users error:', error.message)
+    res.status(500).json({ error: 'Unable to load users.' })
+  }
+})
+
+app.patch('/api/owner/users/:uid', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    const uid = req.params.uid
+    const disabled = req.body?.disabled
+
+    if (!uid || typeof disabled !== 'boolean') {
+      return res.status(400).json({ error: 'A valid user status is required.' })
+    }
+
+    if (uid === OWNER_UID) {
+      return res.status(403).json({ error: 'The owner account cannot be disabled here.' })
+    }
+
+    if (!adminAuth) {
+      return res.status(503).json({ error: 'Firebase Admin unavailable.' })
+    }
+
+    const updated = await adminAuth.updateUser(uid, { disabled })
+
+    if (disabled) {
+      await adminAuth.revokeRefreshTokens(uid)
+    }
+
+    await recordOwnerEvent(
+      disabled ? 'user_disabled' : 'user_enabled',
+      { targetUid: uid },
+      req.auth.uid
+    )
+
+    res.json({
+      success: true,
+      user: {
+        uid: updated.uid,
+        disabled: updated.disabled
+      }
+    })
+  } catch (error) {
+    console.error('Owner user update error:', error.message)
+    res.status(500).json({ error: 'Unable to update this account.' })
+  }
+})
+
+app.get('/api/owner/analytics', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    if (!adminAuth) {
+      return res.status(503).json({ error: 'Firebase Admin unavailable.' })
+    }
+
+    const result = await adminAuth.listUsers(1000)
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+
+    let requests = 0
+    if (adminDb) {
+      const snapshot = await adminDb.collection('owner_usage')
+        .where('createdAt', '>=', since)
+        .get()
+      requests = snapshot.size
+    }
+
+    await recordOwnerEvent('analytics_viewed', {}, req.auth.uid)
+
+    res.json({
+      usersInFirstPage: result.users.length,
+      userListMayHaveMore: Boolean(result.pageToken),
+      aiRequestsLast30Days: requests,
+      periodDays: 30
+    })
+  } catch (error) {
+    console.error('Owner analytics error:', error.message)
+    res.status(500).json({ error: 'Unable to load analytics.' })
+  }
+})
+
+app.get('/api/owner/security', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    if (!adminDb) return res.status(503).json({ error: 'Security log storage unavailable.' })
+
+    const snapshot = await adminDb.collection('owner_security_logs')
+      .orderBy('createdAt', 'desc')
+      .limit(50)
+      .get()
+
+    res.json({
+      logs: snapshot.docs.map(doc => ({
+        id: doc.id,
+        type: doc.data().type || 'event',
+        details: doc.data().details || {},
+        createdAt: doc.data().createdAt?.toDate?.().toISOString() || null
+      }))
+    })
+  } catch (error) {
+    console.error('Owner security error:', error.message)
+    res.status(500).json({ error: 'Unable to load security logs.' })
+  }
+})
+
+app.get('/api/owner/settings', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    if (!adminDb) return res.status(503).json({ error: 'Settings storage unavailable.' })
+
+    const snapshot = await adminDb.collection('owner_config').doc('main').get()
+    const settings = snapshot.exists ? snapshot.data() : {}
+
+    res.json({
+      announcement: typeof settings.announcement === 'string' ? settings.announcement : '',
+      maintenanceMode: settings.maintenanceMode === true
+    })
+  } catch {
+    res.status(500).json({ error: 'Unable to load owner settings.' })
+  }
+})
+
+app.put('/api/owner/settings', authenticateFirebase, requireOwner, async (req, res) => {
+  try {
+    if (!adminDb) return res.status(503).json({ error: 'Settings storage unavailable.' })
+
+    const announcement = typeof req.body?.announcement === 'string'
+      ? req.body.announcement.slice(0, 300)
+      : ''
+    const maintenanceMode = req.body?.maintenanceMode === true
+
+    await adminDb.collection('owner_config').doc('main').set({
+      announcement,
+      maintenanceMode,
+      updatedAt: new Date()
+    })
+
+    await recordOwnerEvent('settings_updated', {}, req.auth.uid)
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Owner settings error:', error.message)
+    res.status(500).json({ error: 'Unable to save owner settings.' })
   }
 })
 

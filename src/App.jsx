@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
 import './App.css'
 import { Capacitor } from '@capacitor/core'
 import { auth, googleProvider } from './firebase'
@@ -72,6 +72,18 @@ function App() {
   const [user, setUser] = useState(null)
   const [isOwner, setIsOwner] = useState(false)
   const [ownerSection, setOwnerSection] = useState('chat')
+  const [ownerUsers, setOwnerUsers] = useState([])
+  const [ownerLogs, setOwnerLogs] = useState([])
+  const [ownerAnalytics, setOwnerAnalytics] = useState(null)
+  const [ownerSettings, setOwnerSettings] = useState({
+    announcement: '',
+    maintenanceMode: false
+  })
+  const [ownerQuery, setOwnerQuery] = useState('')
+  const [ownerLoading, setOwnerLoading] = useState(false)
+  const [ownerError, setOwnerError] = useState('')
+  const [ownerNotice, setOwnerNotice] = useState('')
+  const [ownerBusyUid, setOwnerBusyUid] = useState('')
   const [authLoading, setAuthLoading] = useState(true)
   const [syncReady, setSyncReady] = useState(false)
   const [chats, setChats] = useState([])
@@ -107,6 +119,7 @@ function App() {
       if (!active) return
 
       setUser(currentUser)
+      setIsOwner(false)
       setSyncReady(false)
 
       if (currentUser) {
@@ -164,7 +177,6 @@ function App() {
 
   useEffect(() => {
     let active = true
-    setIsOwner(false)
 
     if (!user) return () => { active = false }
 
@@ -240,6 +252,99 @@ function App() {
       await signOut(auth)
     } catch (error) {
       alert('Logout Error: ' + error.message)
+    }
+  }
+
+  const ownerRequest = useCallback(async (path, options = {}) => {
+    if (!user) throw new Error('Please sign in again.')
+    const token = await user.getIdToken()
+    const response = await fetch(`${API_BASE_URL}/api/owner/${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(options.headers || {})
+      }
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Owner request failed.')
+    return data
+  }, [user])
+
+  const loadOwnerData = useCallback(async () => {
+    if (!isOwner || ownerSection === 'chat') return
+    setOwnerLoading(true)
+    setOwnerError('')
+    setOwnerNotice('')
+    try {
+      if (ownerSection === 'users') {
+        const data = await ownerRequest('users?limit=100')
+        setOwnerUsers(data.users || [])
+      } else if (ownerSection === 'analytics') {
+        setOwnerAnalytics(await ownerRequest('analytics'))
+      } else if (ownerSection === 'security') {
+        const data = await ownerRequest('security')
+        setOwnerLogs(data.logs || [])
+      } else if (ownerSection === 'settings') {
+        setOwnerSettings(await ownerRequest('settings'))
+      }
+    } catch (error) {
+      setOwnerError(error.message)
+    } finally {
+      setOwnerLoading(false)
+    }
+  }, [isOwner, ownerSection, ownerRequest])
+
+  useEffect(() => {
+    if (!isOwner || ownerSection === 'chat') return
+
+    let active = true
+    const task = Promise.resolve().then(() => {
+      if (active) return loadOwnerData()
+    })
+
+    return () => {
+      active = false
+      void task
+    }
+  }, [isOwner, ownerSection, loadOwnerData])
+
+  async function changeOwnerUserStatus(uid, disabled) {
+    const action = disabled ? 'disable' : 'enable'
+    if (!window.confirm(`Are you sure you want to ${action} this account?`)) return
+    setOwnerBusyUid(uid)
+    setOwnerError('')
+    setOwnerNotice('')
+    try {
+      await ownerRequest(`users/${encodeURIComponent(uid)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ disabled })
+      })
+      setOwnerUsers(current => current.map(item =>
+        item.uid === uid ? { ...item, disabled } : item
+      ))
+      setOwnerNotice(`Account ${disabled ? 'disabled' : 'enabled'} successfully.`)
+    } catch (error) {
+      setOwnerError(error.message)
+    } finally {
+      setOwnerBusyUid('')
+    }
+  }
+
+  async function saveOwnerSettings() {
+    setOwnerLoading(true)
+    setOwnerError('')
+    setOwnerNotice('')
+    try {
+      await ownerRequest('settings', {
+        method: 'PUT',
+        body: JSON.stringify(ownerSettings)
+      })
+      setOwnerNotice('Owner settings saved.')
+    } catch (error) {
+      setOwnerError(error.message)
+    } finally {
+      setOwnerLoading(false)
     }
   }
 
@@ -390,7 +495,7 @@ function App() {
     let id = activeId
 
     if (!id) {
-      id = globalThis.crypto?.randomUUID?.() || ('chat-' + Date.now() + '-' + Math.random().toString(36).slice(2))
+      id = globalThis.crypto.randomUUID()
       setActiveId(id)
       setChats(prev => [
         ...prev,
@@ -716,11 +821,93 @@ function App() {
               </h1>
               <span>Manage and monitor your ChatABi platform.</span>
             </div>
-            <div className="owner-panel-card">
-              <h3>Dashboard</h3>
-              <p>Secure backend integration is pending for this section.</p>
-              <span className="owner-panel-status">Backend integration pending</span>
-            </div>
+            {ownerError && <p className="owner-alert owner-error">{ownerError}</p>}
+            {ownerNotice && <p className="owner-alert owner-success">{ownerNotice}</p>}
+            {ownerLoading && <p className="owner-panel-status">Loading dashboard data...</p>}
+
+            {ownerSection === 'users' && (
+              <div className="owner-panel-card owner-wide-card">
+                <h3>Registered Users</h3>
+                <input
+                  className="owner-search"
+                  placeholder="Search by name or email..."
+                  value={ownerQuery}
+                  onChange={event => setOwnerQuery(event.target.value)}
+                />
+                <p>Showing up to 100 accounts from Firebase Authentication.</p>
+                <div className="owner-table-wrap">
+                  <table className="owner-table">
+                    <thead><tr><th>User</th><th>Status</th><th>Last sign-in</th><th>Action</th></tr></thead>
+                    <tbody>
+                      {ownerUsers.filter(item =>
+                        `${item.displayName} ${item.email}`.toLowerCase().includes(ownerQuery.toLowerCase())
+                      ).map(item => (
+                        <tr key={item.uid}>
+                          <td><strong>{item.displayName || 'No name'}</strong><small>{item.email || item.uid}</small></td>
+                          <td>{item.disabled ? 'Disabled' : 'Active'}</td>
+                          <td>{item.lastSignInTime ? new Date(item.lastSignInTime).toLocaleDateString() : 'Never'}</td>
+                          <td>
+                            <button
+                              className="owner-action-button"
+                              disabled={ownerBusyUid === item.uid}
+                              onClick={() => changeOwnerUserStatus(item.uid, !item.disabled)}
+                            >
+                              {ownerBusyUid === item.uid ? 'Please wait...' : item.disabled ? 'Enable' : 'Disable'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {ownerUsers.length === 0 && !ownerLoading && <p>No users found.</p>}
+              </div>
+            )}
+
+            {ownerSection === 'analytics' && (
+              <div className="owner-stats-grid">
+                <div className="owner-panel-card"><h3>Users</h3><strong className="owner-stat-number">{ownerAnalytics?.usersInFirstPage ?? '—'}</strong><p>{ownerAnalytics?.userListMayHaveMore ? 'At least 1,000 users; more pages exist.' : 'Users in the current Firebase list.'}</p></div>
+                <div className="owner-panel-card"><h3>AI Requests</h3><strong className="owner-stat-number">{ownerAnalytics?.aiRequestsLast30Days ?? '—'}</strong><p>Tracked successful requests in the last 30 days.</p></div>
+              </div>
+            )}
+
+            {ownerSection === 'security' && (
+              <div className="owner-panel-card owner-wide-card">
+                <h3>Security Events</h3>
+                <p>Recent owner dashboard actions recorded by the server.</p>
+                {ownerLogs.length === 0 && !ownerLoading && <p>No security events recorded yet.</p>}
+                {ownerLogs.map(log => (
+                  <div className="owner-log-row" key={log.id}>
+                    <strong>{log.type.replaceAll('_', ' ')}</strong>
+                    <span>{log.createdAt ? new Date(log.createdAt).toLocaleString() : 'Date unavailable'}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {ownerSection === 'settings' && (
+              <div className="owner-panel-card">
+                <h3>Platform Settings</h3>
+                <label className="owner-setting-label" htmlFor="owner-announcement">Announcement</label>
+                <textarea
+                  id="owner-announcement"
+                  maxLength={300}
+                  value={ownerSettings.announcement || ''}
+                  onChange={event => setOwnerSettings(current => ({ ...current, announcement: event.target.value }))}
+                  placeholder="Write an announcement (optional)"
+                />
+                <label className="owner-toggle">
+                  <input
+                    type="checkbox"
+                    checked={ownerSettings.maintenanceMode === true}
+                    onChange={event => setOwnerSettings(current => ({ ...current, maintenanceMode: event.target.checked }))}
+                  />
+                  Maintenance mode flag
+                </label>
+                <p>This setting is stored securely. It does not yet block user access or display announcements in the app.</p>
+                <button className="owner-action-button" disabled={ownerLoading} onClick={saveOwnerSettings}>Save Settings</button>
+              </div>
+            )}
           </section>
         ) : (
         <>
