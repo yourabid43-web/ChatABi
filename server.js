@@ -1,5 +1,7 @@
 import express from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import { rateLimit } from 'express-rate-limit'
 import { GoogleGenAI } from '@google/genai'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -8,6 +10,39 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 
 const app = express()
+
+// Render proxy: use client IP for rate limiting
+app.set('trust proxy', 1)
+
+// Security headers; keep Firebase popup login compatible
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
+}))
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please try again later.' }
+})
+
+const chatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Chat request limit reached. Please try again later.' }
+})
+
+const ownerLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Owner request limit reached. Please try again later.' }
+})
 
 const allowedOrigins = new Set([
   'https://localhost',
@@ -24,9 +59,14 @@ app.use(cors({
     }
     callback(new Error('Origin not allowed by CORS'))
   },
-  methods: ['GET', 'POST', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }))
+
+// API rate limits
+app.use('/api', apiLimiter)
+app.use('/api/chat', chatLimiter)
+app.use('/api/owner', ownerLimiter)
 
 const PORT = process.env.PORT || 3001
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
